@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LexCase Pro - Legal English & Case Analysis Platform</title>
+    
+    <!-- 1. 引入 Tailwind CSS (样式库) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. 引入 Babel (用于编译 JSX, 增加 data-type="module" 支持 ES6 import) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- 自定义动画样式 -->
+    <style>
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .animate-float {
+            animation: float 6s ease-in-out infinite;
+        }
+        .animate-float-delayed {
+            animation: float 7s ease-in-out infinite 2s;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            100% { transform: scale(1.3); opacity: 0; }
+        }
+        .ring-pulse::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 0; right: 0; bottom: 0;
+            border-radius: 50%;
+            border: 2px solid #fbbf24;
+            animation: pulse-ring 3s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+        .animate-slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+
+    <!-- React 挂载点 -->
+    <div id="root"></div>
+
+    <!-- React 逻辑代码 (type="text/babel" 并启用 module 模式) -->
+    <script type="text/babel" data-type="module">
+        // --- 核心修复：使用 ESM 从 esm.sh 导入模块 ---
+        import React, { useState, useEffect, useMemo } from 'https://esm.sh/react@18.2.0';
+        import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
+        
+        // 导入 Lucide 图标
+        import { 
+            BookOpen, Scale, PenTool, Search, CheckCircle, 
+            X, Lightbulb, Plus, RefreshCw, PieChart, Layout, 
+            Share2, GitPullRequest, Save, Trash2, FolderPlus, ArrowRight,
+            FileText, Wand2, Zap, Brain
+        } from 'https://esm.sh/lucide-react@0.294.0';
+
+        // --- 初始数据 ---
+        const initialTermsData = [
+            { id: 1, term: "Stare Decisis", type: "Latin", cn: "遵循先例原则", desc: "To stand by things decided." },
+            { id: 2, term: "Plaintiff", type: "Noun", cn: "原告", desc: "A person who brings a case against another in a court of law." },
+            { id: 101, term: "The motion is denied.", type: "Sentence", cn: "动议被驳回。", desc: "Standard phrase used by a judge to reject a party's request." }
+        ];
+
+        const initialCasesData = [
+            {
+                id: "donoghue",
+                title: "Donoghue v. Stevenson",
+                citation: "[1932] AC 562",
+                tags: ["Tort Law", "Negligence"],
+                wordCloud: [
+                    { text: "Neighbor", value: 50 }, { text: "Duty", value: 45 }, { text: "Snail", value: 30 },
+                    { text: "Negligence", value: 40 }, { text: "Manufacturer", value: 35 }
+                ],
+                citationNetwork: {
+                    center: "Donoghue v. Stevenson",
+                    precedents: [
+                        { name: "George v. Skivington", type: "Supported" },
+                        { name: "Winterbottom v. Wright", type: "Distinguished" },
+                        { name: "Mullen v. Barr", type: "Overruled" }
+                    ]
+                },
+                issueFlow: [
+                    { id: 'i1', label: "Does a Duty of Care Exist?", type: 'issue' },
+                    { id: 'i2', label: "No Privity of Contract", type: 'fact' },
+                    { id: 'i3', label: "Apply Neighbor Principle", type: 'rule' },
+                    { id: 'i4', label: "Duty Established", type: 'judgment' }
+                ],
+                irac: {
+                    facts: "Mrs. Donoghue drank ginger beer containing a decomposed snail, bought by a friend. She fell ill but had no contract with the seller.",
+                    issue: "Does a manufacturer owe a duty of care to the ultimate consumer despite the absence of a contract?",
+                    rule: "The 'Neighbor Principle': You must take reasonable care to avoid acts or omissions which you can reasonably foresee would be likely to injure your neighbor.",
+                    reasoning: "Lord Atkin reasoned that the law must limit the range of complaints. However, 'neighbors' in law are those closely and directly affected by my act. A consumer is closely affected by a manufacturer's act when the product is sold in a way that prevents intermediate inspection. Therefore, a duty exists.",
+                    holding: "Yes. Manufacturers owe a duty of care to consumers. Appeal allowed."
+                }
+            }
+        ];
+
+        const initialQuestionPool = [
+            { id: 'q1', text: "The _____ is the party who brings the case against another.", answer: "plaintiff", options: ["plaintiff", "defendant", "jury"] },
+            { id: 'q2', text: "_____ Decisis means 'to stand by things decided'.", answer: "stare", options: ["Stare", "Ratio", "Obiter"] }
+        ];
+
+        // --- 组件定义 ---
+
+        const WordCloud = ({ words }) => {
+            const getStyle = (val) => {
+                const size = val > 45 ? 'text-5xl' : val > 35 ? 'text-4xl' : val > 25 ? 'text-2xl' : 'text-lg';
+                const opacity = val > 40 ? 'opacity-100' : val > 30 ? 'opacity-80' : 'opacity-60';
+                return `${size} ${opacity}`;
+            };
+            const colors = ["text-blue-600", "text-amber-600", "text-emerald-600", "text-purple-600", "text-rose-600"];
+
+            return (
+                <div className="relative h-80 w-full bg-slate-50 rounded-xl overflow-hidden flex flex-wrap content-center justify-center p-8 gap-8">
+                    {words.map((w, i) => (
+                        <span 
+                            key={i} 
+                            className={`font-serif font-bold cursor-pointer hover:scale-125 transition-transform duration-300 ${getStyle(w.value)} ${colors[i % colors.length]} animate-float${i % 2 === 0 ? '' : '-delayed'}`}
+                            style={{ animationDelay: `${i * 0.5}s` }}
+                        >
+                            {w.text}
+                        </span>
+                    ))}
+                </div>
+            );
+        };
+
+        const CitationNetworkGraph = ({ data }) => {
+            return (
+                <div className="h-96 w-full flex items-center justify-center relative bg-gradient-to-br from-slate-50 to-slate-100 rounded-xl overflow-hidden group">
+                    <svg className="absolute inset-0 w-full h-full pointer-events-none">
+                        {data.precedents.map((_, i) => (
+                            <line 
+                                key={i} 
+                                x1="50%" y1="50%" 
+                                x2={`${50 + 35 * Math.cos(2 * Math.PI * i / data.precedents.length)}%`} 
+                                y2={`${50 + 35 * Math.sin(2 * Math.PI * i / data.precedents.length)}%`} 
+                                stroke="#cbd5e1" 
+                                strokeWidth="2" 
+                                strokeDasharray="4 2"
+                                className="opacity-50 group-hover:opacity-100 transition-opacity duration-500"
+                            />
+                        ))}
+                    </svg>
+                    
+                    <div className="absolute z-10 bg-slate-900 text-white w-36 h-36 rounded-full flex items-center justify-center text-center p-4 text-sm font-bold shadow-2xl border-4 border-amber-400 ring-pulse cursor-default">
+                        {data.center}
+                    </div>
+
+                    {data.precedents.map((p, i) => {
+                        const angle = (2 * Math.PI * i) / data.precedents.length;
+                        const left = 50 + 35 * Math.cos(angle);
+                        const top = 50 + 35 * Math.sin(angle);
+                        
+                        let colorClass = "bg-white border-slate-300 text-slate-700";
+                        if (p.type === "Overruled") colorClass = "bg-red-50 border-red-300 text-red-800";
+                        if (p.type === "Supported") colorClass = "bg-green-50 border-green-300 text-green-800";
+
+                        return (
+                            <div 
+                                key={i}
+                                className={`absolute w-28 h-28 rounded-full flex flex-col items-center justify-center text-center p-2 text-xs font-medium shadow-lg border-2 cursor-pointer hover:scale-110 hover:shadow-xl transition-all duration-300 ${colorClass} animate-float${i % 2 === 0 ? '' : '-delayed'}`}
+                                style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+                            >
+                                <div className="font-bold mb-1 line-clamp-2">{p.name}</div>
+                                <div className="text-[10px] opacity-75 uppercase tracking-wide bg-black/5 px-2 rounded-full">{p.type}</div>
+                            </div>
+                        )
+                    })}
+                </div>
+            )
+        }
+
+        const IssueFlowGraph = ({ flow }) => {
+            return (
+                <div className="h-96 w-full p-8 bg-slate-50 rounded-xl overflow-y-auto flex flex-col items-center relative">
+                    {flow.map((node, i) => (
+                        <div key={node.id} className="flex flex-col items-center w-full relative z-10">
+                            <div className={`
+                                w-3/4 md:w-1/2 p-4 rounded-xl border text-center shadow-sm relative transition-all duration-300 hover:shadow-md hover:-translate-y-1
+                                ${node.type === 'issue' ? 'bg-slate-800 text-white border-slate-800' : 
+                                  node.type === 'judgment' ? 'bg-emerald-100 text-emerald-900 border-emerald-300 font-bold' :
+                                  node.type === 'rule' ? 'bg-amber-50 text-amber-900 border-amber-200' :
+                                  'bg-white text-slate-600 border-slate-200'}
+                            `}>
+                                <span className="absolute left-3 top-2 text-[9px] opacity-60 uppercase tracking-widest font-bold">{node.type}</span>
+                                <span className="mt-2 block">{node.label}</span>
+                            </div>
+                            {i < flow.length - 1 && (
+                                <div className="h-8 w-0.5 bg-slate-300 my-1 relative">
+                                     <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-300 rounded-full"></div>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )
+        }
+
+        const CaseManagerModule = ({ cases, setCases, setTerms, setQuestions, setActiveTab, setSelectedCaseId }) => {
+            const [entryMode, setEntryMode] = useState('manual');
+            const [step, setStep] = useState(1);
+            const [batchText, setBatchText] = useState('');
+            const [isProcessing, setIsProcessing] = useState(false);
+            const [formData, setFormData] = useState({
+                title: '', citation: '', tags: '',
+                facts: '', issue: '', rule: '', reasoning: '', holding: '',
+                keywords: '',
+                newTerm: { term: '', cn: '', desc: '' },
+                newQuestion: { text: '', answer: '', option1: '', option2: '' }
+            });
+
+            const handleSmartBatchProcess = () => {
+                setIsProcessing(true);
+                setTimeout(() => {
+                    const lines = batchText.split('\n').filter(l => l.trim().length > 0);
+                    const extractedTerms = [];
+                    const extractedQuestions = [];
+                    let extractedTitle = "Imported Case";
+                    let extractedIssue = "Extracted Issue";
+
+                    lines.forEach((line, idx) => {
+                        if (line.includes('v.') && idx < 3) extractedTitle = line.trim();
+                        else if (line.includes('?') && idx < 5) extractedIssue = line.trim();
+                        
+                        if (line.includes('-')) {
+                            const [t, d] = line.split('-');
+                            if (t && d) extractedTerms.push({ term: t.trim(), cn: 'Auto-detected', desc: d.trim(), type: 'Context', id: Date.now() + idx });
+                        }
+                        
+                        if (line.includes('?') && line.length > 15) {
+                            extractedQuestions.push({
+                                id: `bq-${Date.now()}-${idx}`,
+                                text: line.trim(),
+                                answer: 'unknown',
+                                options: ['True', 'False']
+                            });
+                        }
+                    });
+
+                    setFormData(prev => ({
+                        ...prev,
+                        title: extractedTitle,
+                        issue: extractedIssue,
+                        facts: batchText.substring(0, 200) + "...",
+                        rule: "Extracted from text context...",
+                        reasoning: "Extracted reasoning chain...",
+                        holding: "Final holding extracted..."
+                    }));
+
+                    if (extractedTerms.length > 0) setTerms(prev => [...prev, ...extractedTerms]);
+                    if (extractedQuestions.length > 0) setQuestions(prev => [...prev, ...extractedQuestions]);
+
+                    setEntryMode('manual');
+                    setIsProcessing(false);
+                    alert(`智能识别完成！提取了 ${extractedTerms.length} 个术语和 ${extractedQuestions.length} 个潜在问题。请在表单中复核。`);
+                }, 1500);
+            };
+
+            const handleSave = () => {
+                const newId = `case-${Date.now()}`;
+                const newCase = {
+                    id: newId,
+                    title: formData.title || "Untitled Case",
+                    citation: formData.citation || "No Citation",
+                    tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean),
+                    wordCloud: formData.keywords.split(',').map(k => ({ text: k.trim(), value: Math.floor(Math.random() * 30) + 20 })),
+                    citationNetwork: {
+                        center: formData.title,
+                        precedents: [] 
+                    },
+                    issueFlow: [
+                        { id: 'i1', label: formData.issue, type: 'issue' },
+                        { id: 'i2', label: formData.rule, type: 'rule' },
+                        { id: 'i3', label: formData.holding, type: 'judgment' }
+                    ],
+                    irac: {
+                        facts: formData.facts,
+                        issue: formData.issue,
+                        rule: formData.rule,
+                        reasoning: formData.reasoning,
+                        holding: formData.holding
+                    }
+                };
+
+                setCases([...cases, newCase]);
+                setSelectedCaseId(newId);
+                if (formData.newTerm.term) setTerms(prev => [...prev, { ...formData.newTerm, id: Date.now(), type: 'Context' }]);
+                if (formData.newQuestion.text) {
+                    setQuestions(prev => [...prev, {
+                        id: `q-${Date.now()}`,
+                        text: formData.newQuestion.text,
+                        answer: formData.newQuestion.answer,
+                        options: [formData.newQuestion.answer, formData.newQuestion.option1, formData.newQuestion.option2].sort(() => Math.random() - 0.5)
+                    }]);
+                }
+                setActiveTab('anatomy');
+            };
+
+            return (
+                <div className="max-w-4xl mx-auto animate-fade-in">
+                    <div className="mb-6 flex justify-between items-end">
+                        <div>
+                            <h2 className="text-3xl font-bold text-slate-800">Case Input Center</h2>
+                            <p className="text-slate-500 mt-1">Add new legal cases to your platform.</p>
+                        </div>
+                        <div className="bg-slate-100 p-1 rounded-lg flex text-sm font-medium">
+                            <button onClick={() => setEntryMode('manual')} className={`px-4 py-2 rounded-md transition ${entryMode === 'manual' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}>Manual Entry</button>
+                            <button onClick={() => setEntryMode('batch')} className={`px-4 py-2 rounded-md transition flex items-center gap-2 ${entryMode === 'batch' ? 'bg-white shadow text-slate-800' : 'text-slate-500'}`}><Wand2 size={14}/> Smart Batch</button>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden min-h-[500px]">
+                        {entryMode === 'batch' ? (
+                            <div className="p-8 h-full flex flex-col">
+                                <div className="bg-amber-50 border border-amber-200 p-4 rounded-lg mb-4 text-sm text-amber-800">
+                                    <strong className="flex items-center gap-2 mb-1"><Zap size={16}/> 智能识别模式</strong>
+                                    粘贴包含案件信息、术语定义（格式：Term - Definition）或题目（格式：Question?）的文本段落。系统将自动解析并填充数据库。
+                                </div>
+                                <textarea 
+                                    value={batchText}
+                                    onChange={(e) => setBatchText(e.target.value)}
+                                    className="flex-1 w-full p-4 border rounded-lg font-mono text-sm bg-slate-50 focus:bg-white transition resize-none mb-4"
+                                    placeholder={`Example input:\n\nMarbury v. Madison\nThe court established judicial review.\n\nMandamus - A judicial writ issued as a command.\nJurisdiction - The official power to make legal decisions.\n\nDoes the Supreme Court have the authority to review acts of Congress?`}
+                                />
+                                <button 
+                                    onClick={handleSmartBatchProcess}
+                                    disabled={isProcessing}
+                                    className="w-full py-4 bg-gradient-to-r from-amber-500 to-amber-600 text-white font-bold rounded-lg hover:shadow-lg transition flex items-center justify-center gap-2"
+                                >
+                                    {isProcessing ? <RefreshCw className="animate-spin"/> : <Wand2/>} 
+                                    {isProcessing ? "Analyzing Text..." : "Process Text & Auto-Populate"}
+                                </button>
+                            </div>
+                        ) : (
+                            <div>
+                                <div className="flex bg-slate-50 border-b border-slate-200">
+                                    {[1, 2, 3].map(s => (
+                                        <div key={s} className={`flex-1 p-4 text-center text-sm font-bold border-r last:border-0 cursor-pointer ${step === s ? 'text-amber-600 bg-amber-50' : 'text-slate-400'}`} onClick={() => setStep(s)}>
+                                            Step {s}: {s === 1 ? 'Basic Info' : s === 2 ? 'IRAC Analysis' : 'Extras'}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="p-8">
+                                    {step === 1 && (
+                                        <div className="space-y-4 animate-slide-in">
+                                            <div className="grid md:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Case Title</label>
+                                                    <input value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} className="w-full p-2 border rounded" placeholder="e.g., Marbury v. Madison" />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Citation</label>
+                                                    <input value={formData.citation} onChange={e => setFormData({...formData, citation: e.target.value})} className="w-full p-2 border rounded" placeholder="e.g., 5 U.S. 137" />
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="block text-sm font-bold text-slate-700 mb-1">Key Keywords (for Visuals)</label>
+                                                <input value={formData.keywords} onChange={e => setFormData({...formData, keywords: e.target.value})} className="w-full p-2 border rounded" placeholder="Commission, Mandamus, Supreme Court" />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {step === 2 && (
+                                        <div className="space-y-4 animate-slide-in">
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <div className="col-span-2">
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Facts (简述事实)</label>
+                                                    <textarea value={formData.facts} onChange={e => setFormData({...formData, facts: e.target.value})} className="w-full p-2 border rounded h-20" />
+                                                </div>
+                                                <div className="col-span-2">
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Issue (争议焦点)</label>
+                                                    <input value={formData.issue} onChange={e => setFormData({...formData, issue: e.target.value})} className="w-full p-2 border rounded" />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Rule (法律规则)</label>
+                                                    <textarea value={formData.rule} onChange={e => setFormData({...formData, rule: e.target.value})} className="w-full p-2 border rounded h-32" />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1 flex items-center gap-2">Reasoning (法院推理) <span className="text-xs bg-amber-100 text-amber-800 px-1 rounded">New</span></label>
+                                                    <textarea value={formData.reasoning} onChange={e => setFormData({...formData, reasoning: e.target.value})} className="w-full p-2 border rounded h-32" placeholder="Explain the logic..." />
+                                                </div>
+                                                <div className="col-span-2">
+                                                    <label className="block text-sm font-bold text-slate-700 mb-1">Holding (裁决结果)</label>
+                                                    <textarea value={formData.holding} onChange={e => setFormData({...formData, holding: e.target.value})} className="w-full p-2 border rounded h-16" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {step === 3 && (
+                                        <div className="space-y-6 animate-slide-in">
+                                            <div className="bg-amber-50 p-4 rounded-lg border border-amber-100">
+                                                <h4 className="font-bold text-amber-800 mb-2 text-sm uppercase">Add a Related Term</h4>
+                                                <div className="grid grid-cols-2 gap-2">
+                                                    <input value={formData.newTerm.term} onChange={e => setFormData({...formData, newTerm: {...formData.newTerm, term: e.target.value}})} placeholder="Term" className="p-2 border rounded text-sm" />
+                                                    <input value={formData.newTerm.cn} onChange={e => setFormData({...formData, newTerm: {...formData.newTerm, cn: e.target.value}})} placeholder="Chinese" className="p-2 border rounded text-sm" />
+                                                    <input value={formData.newTerm.desc} onChange={e => setFormData({...formData, newTerm: {...formData.newTerm, desc: e.target.value}})} placeholder="Definition" className="col-span-2 p-2 border rounded text-sm" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="bg-slate-50 p-4 border-t border-slate-200 flex justify-between">
+                                    {step > 1 ? <button onClick={() => setStep(step - 1)} className="px-6 py-2 rounded text-slate-600 hover:bg-slate-200">Back</button> : <div></div>}
+                                    {step < 3 ? (
+                                        <button onClick={() => setStep(step + 1)} className="px-6 py-2 bg-slate-800 text-white rounded hover:bg-slate-900 flex items-center gap-2">Next <ArrowRight size={16}/></button>
+                                    ) : (
+                                        <button onClick={handleSave} className="px-8 py-2 bg-amber-500 text-white font-bold rounded hover:bg-amber-600 flex items-center gap-2"><Save size={18} /> Create Case Platform</button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const LexiconModule = ({ terms, setTerms }) => {
+            const [filter, setFilter] = useState('All');
+            const [searchTerm, setSearchTerm] = useState('');
+            const [showAddForm, setShowAddForm] = useState(false);
+            const [isBatchMode, setIsBatchMode] = useState(false);
+            const [batchInput, setBatchInput] = useState('');
+
+            const handleBatchAdd = () => {
+                const lines = batchInput.split('\n');
+                const newTerms = [];
+                lines.forEach((line, idx) => {
+                    if(line.includes('-')) {
+                        const [t, d] = line.split('-');
+                        if(t && d) newTerms.push({ id: Date.now() + idx, term: t.trim(), cn: 'Batch Import', desc: d.trim(), type: 'Context' });
+                    }
+                });
+                if(newTerms.length > 0) {
+                    setTerms([...terms, ...newTerms]);
+                    setBatchInput('');
+                    setIsBatchMode(false);
+                    alert(`Successfully imported ${newTerms.length} terms.`);
+                }
+            };
+
+            const filteredTerms = terms.filter(item => {
+                const matchesFilter = filter === 'All' || item.type === filter;
+                const matchesSearch = item.term.toLowerCase().includes(searchTerm.toLowerCase()) || item.cn.includes(searchTerm);
+                return matchesFilter && matchesSearch;
+            });
+
+            return (
+                <div className="animate-fade-in space-y-6">
+                    <div className="flex flex-col md:flex-row justify-between items-end md:items-center gap-4 border-b border-slate-200 pb-6">
+                        <div>
+                            <h2 className="text-2xl font-bold text-slate-800">Legal Terminology</h2>
+                            <p className="text-slate-500 text-sm">Manage vocabulary. Use Batch Mode for bulk entry.</p>
+                        </div>
+                        <div className="flex gap-2">
+                            <button onClick={() => setIsBatchMode(!isBatchMode)} className="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 hover:bg-slate-50">
+                                <FileText size={16} /> Batch Import
+                            </button>
+                            <button onClick={() => setShowAddForm(!showAddForm)} className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 shadow-md">
+                                <Plus size={16} /> Manual Add
+                            </button>
+                        </div>
+                    </div>
+
+                    {isBatchMode && (
+                        <div className="bg-slate-100 p-6 rounded-xl border border-slate-200 shadow-inner animate-slide-down">
+                            <h3 className="font-bold text-slate-700 mb-2">Batch Import Terms</h3>
+                            <p className="text-xs text-slate-500 mb-2">Format: Term - Description (one per line)</p>
+                            <textarea 
+                                value={batchInput}
+                                onChange={e => setBatchInput(e.target.value)}
+                                className="w-full h-32 p-3 border rounded mb-2 text-sm font-mono"
+                                placeholder={`Certiorari - A writ seeking judicial review.\nRemand - To send a case back to a lower court.`}
+                            />
+                            <button onClick={handleBatchAdd} className="px-6 py-2 bg-slate-800 text-white rounded hover:bg-slate-900">Import Terms</button>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                        {filteredTerms.map(item => (
+                            <div key={item.id} className={`bg-white border rounded-lg p-5 hover:shadow-lg transition-all duration-300 group relative overflow-hidden ${item.type === 'Sentence' ? 'border-amber-200 md:col-span-2' : 'border-slate-200'}`}>
+                                <div className="absolute top-0 right-0 p-2 opacity-10 group-hover:opacity-100 transition">
+                                    <span className={`text-[10px] font-bold uppercase px-2 py-1 rounded text-slate-500 ${item.type === 'Sentence' ? 'bg-amber-100' : 'bg-slate-100'}`}>{item.type}</span>
+                                </div>
+                                <h3 className={`font-serif font-bold text-slate-800 mb-1 ${item.type === 'Sentence' ? 'text-lg italic' : 'text-xl'}`}>{item.term}</h3>
+                                <p className="text-amber-600 font-medium text-sm mb-3">{item.cn}</p>
+                                <p className="text-slate-500 text-xs leading-relaxed border-t border-slate-100 pt-3">{item.desc}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        const CaseAnatomyModule = ({ cases, activeCase, setCaseId }) => {
+            const [activeCard, setActiveCard] = useState('facts');
+            
+            const sections = [
+                { id: 'facts', label: 'Facts (事实)', icon: '📝' },
+                { id: 'issue', label: 'Issue (争点)', icon: '❓' },
+                { id: 'rule', label: 'Rule (规则)', icon: '⚖️' },
+                { id: 'reasoning', label: 'Reasoning (推理)', icon: '🧠' }, 
+                { id: 'holding', label: 'Holding (裁决)', icon: '🔨' }
+            ];
+
+            return (
+                <div className="grid lg:grid-cols-12 gap-8 animate-fade-in h-[calc(100vh-200px)] min-h-[600px]">
+                    <div className="lg:col-span-3 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+                        <div className="p-4 bg-slate-50 border-b border-slate-200 font-bold text-slate-700 flex justify-between items-center">
+                            <span>Case Library</span>
+                            <span className="text-xs bg-slate-200 px-2 py-1 rounded-full">{cases.length}</span>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-2 space-y-2">
+                            {cases.map(c => (
+                                <button
+                                    key={c.id}
+                                    onClick={() => setCaseId(c.id)}
+                                    className={`w-full text-left p-3 rounded-lg transition text-sm ${activeCase.id === c.id ? 'bg-amber-50 border border-amber-200 text-amber-900 ring-1 ring-amber-200' : 'hover:bg-slate-50 text-slate-600'}`}
+                                >
+                                    <div className="font-bold truncate">{c.title}</div>
+                                    <div className="text-xs opacity-70 mt-1">{c.citation}</div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="lg:col-span-9 flex flex-col gap-6">
+                        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
+                            <h2 className="text-3xl font-serif font-bold text-slate-900">{activeCase.title}</h2>
+                            <div className="flex gap-3 mt-2">
+                                <span className="text-slate-500 text-sm font-mono bg-slate-100 px-2 py-0.5 rounded">{activeCase.citation}</span>
+                                {activeCase.tags.map(t => (
+                                    <span key={t} className="text-amber-700 text-xs font-medium bg-amber-50 px-2 py-0.5 rounded border border-amber-100">{t}</span>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex-1 grid md:grid-cols-12 gap-6 items-start">
+                            <div className="md:col-span-4 flex flex-col gap-3">
+                                {sections.map(section => (
+                                    <button
+                                        key={section.id}
+                                        onClick={() => setActiveCard(section.id)}
+                                        className={`p-4 rounded-xl border transition-all duration-300 text-left flex items-center gap-4 shadow-sm group ${
+                                            activeCard === section.id 
+                                            ? 'bg-slate-800 text-white border-slate-800 translate-x-2 shadow-lg ring-2 ring-slate-200' 
+                                            : 'bg-white text-slate-600 border-slate-200 hover:border-amber-300 hover:bg-amber-50'
+                                        }`}
+                                    >
+                                        <span className="text-2xl group-hover:scale-110 transition">{section.icon}</span>
+                                        <span className="font-bold">{section.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="md:col-span-8 h-full bg-white rounded-xl border border-slate-200 shadow-md p-8 relative flex flex-col overflow-y-auto max-h-[500px]">
+                                <div className="absolute top-4 right-4 text-slate-100 pointer-events-none">
+                                    <BookOpen size={120} />
+                                </div>
+                                <h3 className="text-amber-600 font-bold uppercase tracking-widest text-sm mb-6 border-b border-amber-100 pb-2">
+                                    {sections.find(s => s.id === activeCard).label}
+                                </h3>
+                                <div className="text-lg md:text-xl font-serif leading-loose text-slate-800 whitespace-pre-wrap relative z-10">
+                                    {activeCase.irac[activeCard] || <span className="text-slate-400 italic">No content available for this section.</span>}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const VisualizationModule = ({ activeCase }) => {
+            const [vizType, setVizType] = useState('cloud'); 
+
+            return (
+                <div className="space-y-6 animate-fade-in">
+                    <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-4">
+                        {[
+                            { id: 'cloud', label: 'Keywords Cloud', icon: Layout },
+                            { id: 'network', label: 'Citation Network', icon: Share2 },
+                            { id: 'flow', label: 'Logic Flow', icon: GitPullRequest }
+                        ].map(v => (
+                            <button
+                                key={v.id}
+                                onClick={() => setVizType(v.id)}
+                                className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold transition ${vizType === v.id ? 'bg-slate-800 text-white shadow ring-2 ring-slate-200' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                            >
+                                <v.icon size={16} /> {v.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="grid md:grid-cols-12 gap-6">
+                        <div className="md:col-span-4 space-y-4">
+                             <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                                <Brain className="text-amber-500" />
+                                Visual Analysis
+                             </h2>
+                             <p className="text-slate-500 text-sm leading-relaxed">
+                                Data generated dynamically from <strong className="text-slate-800">{activeCase.title}</strong>.
+                             </p>
+                             <div className="bg-blue-50 p-4 rounded-lg border border-blue-100 text-sm text-blue-800">
+                                <strong>Visualization Tip:</strong>
+                                {vizType === 'cloud' && " Larger words represent higher frequency/importance in the court opinion."}
+                                {vizType === 'network' && " The central node is the current case. Orbiting nodes are precedents cited by the judge."}
+                                {vizType === 'flow' && " Follow the vertical path to see how the court decomposed the main issue."}
+                             </div>
+                        </div>
+                        <div className="md:col-span-8">
+                             <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 min-h-[400px]">
+                                 {vizType === 'cloud' && <WordCloud words={activeCase.wordCloud || []} />}
+                                 {vizType === 'network' && <CitationNetworkGraph data={activeCase.citationNetwork || {center: activeCase.title, precedents: []}} />}
+                                 {vizType === 'flow' && <IssueFlowGraph flow={activeCase.issueFlow || []} />}
+                             </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const PracticeModule = ({ pool }) => {
+            const [currentQuestions, setCurrentQuestions] = useState([]);
+            const [answers, setAnswers] = useState({});
+            const [showResult, setShowResult] = useState(false);
+
+            const refreshQuiz = () => {
+                const count = Math.min(pool.length, 3);
+                const shuffled = [...pool].sort(() => 0.5 - Math.random());
+                setCurrentQuestions(shuffled.slice(0, count));
+                setAnswers({});
+                setShowResult(false);
+            };
+
+            useEffect(() => {
+                refreshQuiz();
+            }, [pool]);
+
+            return (
+                <div className="max-w-3xl mx-auto animate-fade-in">
+                    <div className="flex justify-between items-center mb-6">
+                        <div>
+                            <h2 className="text-2xl font-bold text-slate-800">Knowledge Check</h2>
+                            <p className="text-slate-500 text-sm">Testing {pool.length} available questions</p>
+                        </div>
+                        <button onClick={refreshQuiz} className="flex items-center gap-2 text-amber-600 hover:text-amber-700 font-medium text-sm transition bg-amber-50 px-4 py-2 rounded-lg">
+                            <RefreshCw size={16} /> Refresh Quiz
+                        </button>
+                    </div>
+                    
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 space-y-8">
+                        {currentQuestions.map((q, idx) => (
+                            <div key={q.id} className="border-b border-slate-100 pb-6 last:border-0 last:pb-0">
+                                <p className="text-lg text-slate-700 mb-3 font-serif">
+                                    {idx + 1}. {q.text.replace('_____', '_______')}
+                                </p>
+                                <div className="flex gap-4 flex-wrap">
+                                    {q.options.map(opt => (
+                                        <button
+                                            key={opt}
+                                            onClick={() => setAnswers({...answers, [q.id]: opt.toLowerCase()})}
+                                            disabled={showResult}
+                                            className={`px-4 py-2 rounded-md text-sm border transition min-w-[100px] ${
+                                                answers[q.id] === opt.toLowerCase() 
+                                                    ? (showResult 
+                                                        ? (opt.toLowerCase() === q.answer.toLowerCase() ? 'bg-green-100 border-green-500 text-green-700' : 'bg-red-100 border-red-500 text-red-700')
+                                                        : 'bg-slate-800 text-white border-slate-800')
+                                                    : 'border-slate-300 text-slate-600 hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            {opt}
+                                        </button>
+                                    ))}
+                                </div>
+                                {showResult && (
+                                    <div className="mt-2 text-sm animate-fade-in">
+                                        {answers[q.id] === q.answer.toLowerCase() ? 
+                                            <span className="text-green-600 font-bold flex items-center gap-1"><CheckCircle size={14}/> Correct!</span> : 
+                                            <span className="text-red-500 flex items-center gap-1"><X size={14}/> Correct answer: {q.answer}</span>
+                                        }
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                        
+                        <div className="pt-4 flex justify-center">
+                            {!showResult ? (
+                                <button onClick={() => setShowResult(true)} className="bg-amber-500 hover:bg-amber-600 text-white px-8 py-3 rounded-lg font-bold shadow-md transition transform hover:scale-105">
+                                    Check Results
+                                </button>
+                            ) : (
+                                <div className="text-center">
+                                    <button onClick={refreshQuiz} className="bg-slate-800 hover:bg-slate-900 text-white px-8 py-3 rounded-lg font-bold shadow-md transition">
+                                        Next Set
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )
+        }
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('manager');
+            const [cases, setCases] = useState(initialCasesData);
+            const [terms, setTerms] = useState(initialTermsData);
+            const [questions, setQuestions] = useState(initialQuestionPool);
+            const [selectedCaseId, setSelectedCaseId] = useState(cases[0].id);
+
+            const activeCase = useMemo(() => 
+                cases.find(c => c.id === selectedCaseId) || cases[0]
+            , [cases, selectedCaseId]);
+
+            useEffect(() => {
+                if (cases.length > 0 && !cases.find(c => c.id === selectedCaseId)) {
+                    setSelectedCaseId(cases[cases.length - 1].id);
+                }
+            }, [cases]);
+
+            return (
+                <div className="min-h-screen bg-slate-50 font-sans text-slate-800 flex flex-col">
+                    <header className="bg-slate-900 text-white shadow-xl sticky top-0 z-50">
+                        <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-amber-500 p-2 rounded-lg shadow-lg shadow-amber-500/20">
+                                    <Scale className="w-6 h-6 text-slate-900" />
+                                </div>
+                                <div>
+                                    <h1 className="text-xl font-bold tracking-wide">LexCase <span className="text-amber-400 font-light">Pro</span></h1>
+                                </div>
+                            </div>
+                            <nav className="hidden md:flex gap-1 bg-slate-800/50 p-1 rounded-lg backdrop-blur-sm overflow-x-auto">
+                                {[
+                                    { id: 'manager', icon: FolderPlus, label: '案卷中心' },
+                                    { id: 'lexicon', icon: BookOpen, label: '术语库' },
+                                    { id: 'anatomy', icon: Layout, label: '判决分析' },
+                                    { id: 'visuals', icon: PieChart, label: '可视化' },
+                                    { id: 'practice', icon: CheckCircle, label: '实战演练' }
+                                ].map(tab => (
+                                    <button 
+                                        key={tab.id}
+                                        onClick={() => setActiveTab(tab.id)} 
+                                        className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition whitespace-nowrap ${activeTab === tab.id ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700/50'}`}
+                                    >
+                                        <tab.icon size={14} />
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </nav>
+                        </div>
+                    </header>
+
+                    <main className="flex-grow max-w-7xl mx-auto w-full px-4 py-8">
+                        {activeTab === 'manager' && (
+                            <CaseManagerModule 
+                                cases={cases} 
+                                setCases={setCases} 
+                                setTerms={setTerms} 
+                                setQuestions={setQuestions}
+                                setActiveTab={setActiveTab}
+                                setSelectedCaseId={setSelectedCaseId}
+                            />
+                        )}
+                        {activeTab === 'lexicon' && <LexiconModule terms={terms} setTerms={setTerms} />}
+                        {activeTab === 'anatomy' && <CaseAnatomyModule cases={cases} activeCase={activeCase} setCaseId={setSelectedCaseId} />}
+                        {activeTab === 'visuals' && <VisualizationModule activeCase={activeCase} />}
+                        {activeTab === 'practice' && <PracticeModule pool={questions} />}
+                    </main>
+
+                    <footer className="bg-white border-t border-slate-200 mt-12 py-10 text-slate-500">
+                        <div className="max-w-6xl mx-auto px-4">
+                            <h3 className="font-bold text-slate-800 mb-6 flex items-center gap-2 text-lg">
+                                <PenTool size={20}/> 全设计与迭代档案 (Design Evolution)
+                            </h3>
+                            
+                            <div className="grid md:grid-cols-5 gap-4 text-xs border-l-2 border-slate-200 pl-6 relative">
+                                <div className="relative pb-6">
+                                    <div className="absolute -left-[31px] top-0 w-3 h-3 rounded-full bg-slate-300"></div>
+                                    <strong className="block text-slate-800 mb-1 text-sm">V1.0 原型验证</strong>
+                                    <p>确立了 IRAC 结构分析法；构建了基础的双语术语卡片（Flip Card）与静态判决书展示。</p>
+                                </div>
+                                <div className="relative pb-6">
+                                    <div className="absolute -left-[31px] top-0 w-3 h-3 rounded-full bg-slate-300"></div>
+                                    <strong className="block text-slate-800 mb-1 text-sm">V2.0 动态交互</strong>
+                                    <p>引入 State 管理，支持用户手动添加术语；增加了模拟 AI 助教（后移除）与基础填空题库。</p>
+                                </div>
+                                <div className="relative pb-6">
+                                    <div className="absolute -left-[31px] top-0 w-3 h-3 rounded-full bg-slate-300"></div>
+                                    <strong className="block text-slate-800 mb-1 text-sm">V3.0 深度可视化</strong>
+                                    <p>开发了引用网络图（Citation Network）和逻辑流图；尝试了 PDF 解析概念；增加了句型库。</p>
+                                </div>
+                                <div className="relative pb-6">
+                                    <div className="absolute -left-[31px] top-0 w-3 h-3 rounded-full bg-slate-300"></div>
+                                    <strong className="block text-slate-800 mb-1 text-sm">V4.0 平台化架构</strong>
+                                    <p>重构为“案卷中心”模式，支持多案件切换；数据驱动所有视图；实现了知识库的自动积累。</p>
+                                </div>
+                                <div className="relative">
+                                    <div className="absolute -left-[31px] top-0 w-3 h-3 rounded-full bg-amber-500 ring-4 ring-amber-100"></div>
+                                    <strong className="block text-amber-600 mb-1 text-sm">V5.0 智能批处理 (Current)</strong>
+                                    <p>新增模拟 NLP 批量导入，解决录入效率痛点；增加 Reasoning 深度分析；优化视觉动效，提升沉浸感。</p>
+                                </div>
+                            </div>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
